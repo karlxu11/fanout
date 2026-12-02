@@ -71,19 +71,27 @@ func (m *Manager) freeSlot() (int, error) {
 }
 
 // Start 为指定节点开一条隧道，返回分配到的本地端口。
+// SOCKS5 端口随机取，避免固定规律撞上机器上的其他服务。
 func (m *Manager) Start(node Node) (*Tunnel, error) {
+	return m.StartWithPort(node, 0)
+}
+
+// StartWithPort 和 Start 一样，只是 SOCKS5 端口可以指定。
+// wantPort > 0 时从该端口开始找空闲端口（已被占用的自动往后顺延），
+// wantPort == 0 时沿用以前的随机分配。
+// 界面上出口那行显示的 :端口就是这里分的 SOCKS5 端口。
+func (m *Manager) StartWithPort(node Node, wantPort int) (*Tunnel, error) {
 	m.mu.Lock()
 	slot, err := m.freeSlot()
 	if err != nil {
 		m.mu.Unlock()
 		return nil, err
 	}
-	// 端口随机取，避免固定规律撞上机器上的其他服务
 	taken := map[int]bool{}
 	for _, other := range m.tunnels {
 		taken[other.Port] = true
 	}
-	port, err := freeRandomPort(taken)
+	port, err := allocPortFrom(wantPort, taken)
 	if err != nil {
 		m.mu.Unlock()
 		return nil, err

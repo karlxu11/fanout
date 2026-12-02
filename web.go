@@ -277,7 +277,7 @@ textarea:focus{outline:none;border-color:var(--accent)}
       <label class="f">
         <span>起始端口</span>
         <input id="startport" type="text" inputmode="numeric" placeholder="留空随机分配">
-        <div class="hint">填了就从这个端口开始顺序分配，比如填 26692、开 3 个就是 26692、26693、26694；碰到已被占用的端口会自动往后顺延。留空还是随机分配。</div>
+        <div class="hint">填了就从这个端口开始顺序分配给出口（界面上出口那行显示的 :端口就是它）。复制出来的节点链接端口紧跟在后面顺延，比如填 26691、开 1 个：出口是 26691，节点链接是 26692。碰到已被占用的端口会自动往后顺延。留空还是随机分配。</div>
       </label>
     </div>
     <div class="foot">

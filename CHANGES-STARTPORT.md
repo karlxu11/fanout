@@ -7,19 +7,22 @@
 新建出口的框里多了一个“起始端口”输入框：
 
 - 留空：和以前一样，随机分配。
-- 填一个端口，比如 26692，开 3 个出口就是 26692、26693、26694，顺序分配。
+- 填一个端口，就从这个端口开始顺序分配。
 - 碰到已被占用的端口会自动往后顺延，不会撞车。
 - 填的端口不合法（不是 1-65535 的数字）会报错，不会建一半。
 
-只改了复制出来的节点链接（入站）端口。SOCKS5 隧道端口还是随机的，因为它只在机器内部用（Xray 连本地 SOCKS5），不需要从外网连，不用改。
+这个起始端口首先分给出口本身的 SOCKS5 端口（界面上出口那行显示的 `:端口` 就是它），复制出来的节点链接（入站）端口紧跟在后面顺延。比如填 26691、开 1 个：出口 SOCKS5 是 26691，节点链接是 26692；填 26691、开 3 个：出口是 26691、26692、26693，节点链接是 26694、26695、26696。
+
+注意：已经建好的出口不会因为改了代码就变端口，得停掉重建一个新的才会用上指定的端口。
 
 ## 改了哪些文件
 
 - `port.go`：新增 `allocPortFrom(base, used)`，base > 0 就从 base 开始顺序找空闲端口，base == 0 就走原来的随机。
 - `panel.go`：`CloneToTunnels` 接口多了 `startPort int` 参数。
 - `native.go` / `xui.go` / `panel_xcl.go`：三个后端实现都跟着改，顺序分配逻辑一样。xray-cf-lite 本来就是只读，签名改了，行为不变。
-- `provision.go`：`ProvisionRequest` 多了 `StartPort` 字段，从新建出口向导一路传到复制入站。
-- `main.go`：`/api/provision` 和 `/api/xui/clone` 都接受 `port` / `start_port` 参数。
+- `manager.go`：新增 `StartWithPort(node, wantPort)`，SOCKS5 端口可以指定；原来的 `Start(node)` 改成调它传 0，行为不变。
+- `provision.go`：`ProvisionRequest` 多了 `StartPort` 字段；批量开出口时先按顺序分给每条出口的 SOCKS5 端口，节点链接端口紧跟在后面顺延。
+- `main.go`：`/api/provision` 和 `/api/xui/clone` 都接受 `port` / `start_port` 参数；`/api/start` 也接受 `port` 参数。
 - `web.go`：新建出口的框里加了“起始端口”输入框，提交时一起传给后端。
 - `sub_test.go`：测试用的假面板签名跟着改。
 

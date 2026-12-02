@@ -230,10 +230,24 @@ func apiStart(m *Manager) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少 host 参数"})
 			return
 		}
+		// 可选参数 port：这条出口的 SOCKS5 端口，不填就随机分配。
+		wantPort := 0
+		if s := r.URL.Query().Get("port"); s != "" {
+			p, err := strconv.Atoi(s)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "port 参数无效"})
+				return
+			}
+			if err := validatePort(p); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			wantPort = p
+		}
 		nodes, _ := m.Nodes()
 		for _, n := range nodes {
 			if n.HostName == host {
-				t, err := m.Start(n)
+				t, err := m.StartWithPort(n, wantPort)
 				if err != nil {
 					writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 					return

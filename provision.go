@@ -15,9 +15,14 @@ type ProvisionRequest struct {
 	TemplateID int // 3x-ui 入站模板；0 表示只开隧道不建入站
 	// EveryRegion 表示每个有节点的国家都来 Count 个，此时 Region 被忽略。
 	EveryRegion bool
-	// StartPort 是新建出口时复制入站的起始端口：> 0 表示从该端口开始
-	// 顺序分配（比如填 26692，开 3 个就是 26692、26693、26694），
+	// StartPort 是新建出口时的起始端口：> 0 表示从该端口开始顺序分配，
 	// == 0 表示沿用以前的随机分配。
+	//
+	// 它首先分给出口本身的 SOCKS5 端口（界面上出口那行显示的 :端口），
+	// 复制出来的节点链接（入站）端口紧跟在后面顺延。
+	// 比如填 26691、开 1 个：SOCKS5 是 26691，节点链接是 26692；
+	// 填 26691、开 3 个：SOCKS5 是 26691、26692、26693，
+	// 节点链接是 26694、26695、26696。
 	StartPort int
 }
 
@@ -70,7 +75,13 @@ func (m *Manager) runProvision(job *Job, picks []Node, templateID int, startPort
 	started := make([]*Tunnel, len(picks))
 
 	for i, node := range picks {
-		t, err := m.Start(node)
+		// 指定了起始端口就按顺序分给每条出口的 SOCKS5 端口，
+		// 不填就还是随机。碰到已被占用的端口会自动往后顺延。
+		socksPort := 0
+		if startPort > 0 {
+			socksPort = startPort + i
+		}
+		t, err := m.StartWithPort(node, socksPort)
 		if err != nil {
 			job.Set(i, "failed", err.Error())
 			continue
@@ -113,7 +124,13 @@ func (m *Manager) runProvision(job *Job, picks []Node, templateID int, startPort
 		job.Set(step, "failed", err.Error())
 		return
 	}
-	ports, err := x.CloneToTunnels(templateID, hosts, m.Tunnels(), startPort)
+	// 节点链接（入站）端口紧跟在 SOCKS5 端口后面顺延，避免两边撞车。
+	// 比如起始端口 26691、开 1 个：SOCKS5 是 26691，入站是 26692。
+	inboundStartPort := 0
+	if startPort > 0 {
+		inboundStartPort = startPort + len(picks)
+	}
+	ports, err := x.CloneToTunnels(templateID, hosts, m.Tunnels(), inboundStartPort)
 	invalidateInbounds()
 	if err != nil {
 		job.Set(step, "failed", firstLine(err.Error()))
