@@ -626,7 +626,9 @@ func (x *XUI) syncOutbounds(setting map[string]any, tunnels []*Tunnel) {
 //
 // 复制时必须换掉端口、备注，以及客户端的 id/email —— 这些在面板里要求唯一。
 // 返回新建入站的端口列表。
-func (x *XUI) CloneToTunnels(templateID int, hosts []string, tunnels []*Tunnel) ([]int, error) {
+// startPort > 0 时复制出来的入站端口从该端口开始顺序分配，
+// startPort == 0 时沿用以前的随机分配。
+func (x *XUI) CloneToTunnels(templateID int, hosts []string, tunnels []*Tunnel, startPort int) ([]int, error) {
 	raw, err := x.rawInbound(templateID)
 	if err != nil {
 		return nil, err
@@ -656,17 +658,21 @@ func (x *XUI) CloneToTunnels(templateID int, hosts []string, tunnels []*Tunnel) 
 	}
 
 	created := []int{}
+	nextPort := startPort
 	for _, host := range hosts {
 		t := byHost[host]
 		if t == nil || t.Status != "up" {
 			continue
 		}
 
-		port, err := freeRandomPort(used)
+		port, err := allocPortFrom(nextPort, used)
 		if err != nil {
 			return created, err
 		}
 		used[port] = true
+		if nextPort > 0 {
+			nextPort = port + 1
+		}
 
 		clone, err := cloneInboundPayload(raw, port, t)
 		if err != nil {

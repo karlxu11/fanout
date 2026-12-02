@@ -29,6 +29,31 @@ func freeRandomPort(taken map[int]bool) (int, error) {
 	return 0, fmt.Errorf("找不到可用端口（已尝试 200 次）")
 }
 
+// allocPortFrom 从 base 开始顺序找一个空闲端口，base 为 0 时走随机分配。
+//
+// 用于“新建出口”让用户指定起始端口：比如在 switched.cloud 这类
+// 只有少量转发端口能从外网连上的机器上，随机出来的 20000-60000
+// 基本都不在转发列表里，复制出来的节点链接客户端根本连不上。
+// 指定了起始端口后，批量新建就从这个端口开始顺序分配（26692、26693……），
+// 碰到已被占用的端口会自动往后顺延；不填就还是以前的随机行为。
+func allocPortFrom(base int, used map[int]bool) (int, error) {
+	if base <= 0 {
+		return freeRandomPort(used)
+	}
+	if err := validatePort(base); err != nil {
+		return 0, err
+	}
+	for p := base; p <= 65535; p++ {
+		if used[p] {
+			continue
+		}
+		if portAvailable(p) {
+			return p, nil
+		}
+	}
+	return 0, fmt.Errorf("从端口 %d 开始没有可用端口", base)
+}
+
 // portAvailable 通过尝试监听来判断端口是否真的空闲。
 func portAvailable(port int) bool {
 	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port))

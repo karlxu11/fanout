@@ -15,6 +15,10 @@ type ProvisionRequest struct {
 	TemplateID int // 3x-ui 入站模板；0 表示只开隧道不建入站
 	// EveryRegion 表示每个有节点的国家都来 Count 个，此时 Region 被忽略。
 	EveryRegion bool
+	// StartPort 是新建出口时复制入站的起始端口：> 0 表示从该端口开始
+	// 顺序分配（比如填 26692，开 3 个就是 26692、26693、26694），
+	// == 0 表示沿用以前的随机分配。
+	StartPort int
 }
 
 // Provision 异步执行一次批量开出口，立刻返回作业句柄供界面轮询。
@@ -55,11 +59,11 @@ func (m *Manager) Provision(req ProvisionRequest) (*Job, error) {
 	}
 	job := m.jobs.New(title, labels)
 
-	go m.runProvision(job, picks, req.TemplateID)
+	go m.runProvision(job, picks, req.TemplateID, req.StartPort)
 	return job, nil
 }
 
-func (m *Manager) runProvision(job *Job, picks []Node, templateID int) {
+func (m *Manager) runProvision(job *Job, picks []Node, templateID int, startPort int) {
 	defer job.Finish()
 
 	var wg sync.WaitGroup
@@ -109,7 +113,7 @@ func (m *Manager) runProvision(job *Job, picks []Node, templateID int) {
 		job.Set(step, "failed", err.Error())
 		return
 	}
-	ports, err := x.CloneToTunnels(templateID, hosts, m.Tunnels())
+	ports, err := x.CloneToTunnels(templateID, hosts, m.Tunnels(), startPort)
 	invalidateInbounds()
 	if err != nil {
 		job.Set(step, "failed", firstLine(err.Error()))

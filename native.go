@@ -212,7 +212,9 @@ func (n *Native) ResyncOutbound(t *Tunnel, tunnels []*Tunnel) error {
 // CloneToTunnels 以某个入站为模板，为每条指定隧道复制一个入站并绑好出口。
 //
 // 客户端凭据整套沿用模板：同一个 UUID 能走所有出口，用户只改端口。
-func (n *Native) CloneToTunnels(templateID int, hosts []string, tunnels []*Tunnel) ([]int, error) {
+// startPort > 0 时复制出来的入站端口从该端口开始顺序分配，
+// startPort == 0 时沿用以前的随机分配。
+func (n *Native) CloneToTunnels(templateID int, hosts []string, tunnels []*Tunnel, startPort int) ([]int, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
@@ -233,16 +235,20 @@ func (n *Native) CloneToTunnels(templateID int, hosts []string, tunnels []*Tunne
 		takenRemarks[strings.TrimSpace(ib.Remark)] = true
 	}
 	created := []int{}
+	nextPort := startPort
 	for _, host := range hosts {
 		t := byHost[host]
 		if t == nil || t.Status != "up" {
 			continue
 		}
-		port, err := freeRandomPort(used)
+		port, err := allocPortFrom(nextPort, used)
 		if err != nil {
 			return created, err
 		}
 		used[port] = true
+		if nextPort > 0 {
+			nextPort = port + 1
+		}
 
 		remark := uniqueRemark(exitLabel(t), takenRemarks)
 		takenRemarks[remark] = true

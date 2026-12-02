@@ -274,6 +274,11 @@ textarea:focus{outline:none;border-color:var(--accent)}
         <select id="tpl"></select>
         <div class="hint" id="tplhint"></div>
       </label>
+      <label class="f">
+        <span>起始端口</span>
+        <input id="startport" type="text" inputmode="numeric" placeholder="留空随机分配">
+        <div class="hint">填了就从这个端口开始顺序分配，比如填 26692、开 3 个就是 26692、26693、26694；碰到已被占用的端口会自动往后顺延。留空还是随机分配。</div>
+      </label>
     </div>
     <div class="foot">
       <span class="count" id="wzhint"></span>
@@ -892,11 +897,17 @@ $('#count').oninput = updateAvail;
 $('#go').onclick = async e => {
   const want = Math.min(Number($('#count').value) || 1, availOf(region) || 1);
   const tpl = $('#tpl').value || '0';
+  const sp = ($('#startport').value || '').trim();
+  if(sp && !/^\d+$/.test(sp)){
+    toast('起始端口只能填数字', true);
+    return;
+  }
   e.target.disabled = true;
   try{
     await api('/api/provision?count=' + want
       + (region === '*' ? '&every=1' : '&region=' + encodeURIComponent(region))
-      + '&template=' + tpl, {method:'POST'});
+      + '&template=' + tpl
+      + (sp ? '&start_port=' + encodeURIComponent(sp) : ''), {method:'POST'});
     closeModal('wizard');
     poll();
   }catch(err){ toast(err.message, true); }

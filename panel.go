@@ -27,7 +27,10 @@ type Panel interface {
 	Rebind(oldHost string, target *Tunnel, tunnels []*Tunnel) error
 	ResyncOutbound(t *Tunnel, tunnels []*Tunnel) error
 
-	CloneToTunnels(templateID int, hosts []string, tunnels []*Tunnel) ([]int, error)
+	// CloneToTunnels 以某个入站为模板，为每条指定隧道复制一个入站并绑好出口。
+	// startPort > 0 表示复制出来的入站端口从该端口开始顺序分配，
+	// startPort == 0 表示沿用以前的随机分配。
+	CloneToTunnels(templateID int, hosts []string, tunnels []*Tunnel, startPort int) ([]int, error)
 	DeleteInbounds(ids []int, tunnels []*Tunnel) error
 
 	// CreateInbound 新建一个入站。自建模式写自己的库并重建 Xray 配置，

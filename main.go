@@ -432,6 +432,8 @@ func apiExits(m *Manager) http.HandlerFunc {
 }
 
 // apiProvision 接收"开 N 个某地区的出口"这个意图，返回作业 id 供轮询。
+// 可选参数 port / start_port：新建出口时复制入站的起始端口，
+// 填了就从这个端口开始顺序分配，不填就还是随机分配。
 func apiProvision(m *Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -447,9 +449,29 @@ func apiProvision(m *Manager) http.HandlerFunc {
 				return
 			}
 		}
+		startPort := 0
+		// port 和 start_port 是同一个意思，start_port 优先。
+		if s := q.Get("port"); s != "" {
+			if startPort, err = strconv.Atoi(s); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "port 参数无效"})
+				return
+			}
+		}
+		if s := q.Get("start_port"); s != "" {
+			if startPort, err = strconv.Atoi(s); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "start_port 参数无效"})
+				return
+			}
+		}
+		if startPort != 0 {
+			if err := validatePort(startPort); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+		}
 		job, err := m.Provision(ProvisionRequest{
 			Region: q.Get("region"), Count: count, TemplateID: tpl,
-			EveryRegion: q.Get("every") == "1",
+			EveryRegion: q.Get("every") == "1", StartPort: startPort,
 		})
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -613,12 +635,33 @@ func apiXUIClone(m *Manager) http.HandlerFunc {
 			return
 		}
 
+		// 可选参数 port / start_port：复制出来的入站从该端口开始顺序分配。
+		startPort := 0
+		if s := r.URL.Query().Get("port"); s != "" {
+			if startPort, err = strconv.Atoi(s); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "port 参数无效"})
+				return
+			}
+		}
+		if s := r.URL.Query().Get("start_port"); s != "" {
+			if startPort, err = strconv.Atoi(s); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "start_port 参数无效"})
+				return
+			}
+		}
+		if startPort != 0 {
+			if err := validatePort(startPort); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+		}
+
 		x, err := openPanel()
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		ports, err := x.CloneToTunnels(id, hosts, tunnels)
+		ports, err := x.CloneToTunnels(id, hosts, tunnels, startPort)
 		invalidateInbounds()
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "created": ports})
